@@ -38,6 +38,7 @@ def serve(settings: GatewaySettings) -> None:
     }
     if any(config.get(key) != value for key, value in required.items()):
         raise ValueError("use dsc-live-config to generate the restricted configuration")
+    settings.validate_media_modes(config)
     gateway = Gateway(settings)
     server = uvicorn.Server(
         uvicorn.Config(

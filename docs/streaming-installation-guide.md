@@ -22,6 +22,18 @@ AWS에서 유효한 Cognito access token, `dsc/live.read`, 활성 등록 주체,
 
 시청은 기본 최대 300초이며 발급에 사용한 Cognito access token의 만료를 넘지 않는다. 게이트웨이가 기본 5초마다 주체·카메라·자산·scope·세션을 재검사하고 무효 연결을 MediaMTX 제어 API로 종료한다. AWS 확인 실패도 연결 종료 조건이다. 검사 간격에 네트워크 timeout과 연결 종료 처리 시간이 더해지므로 5초 이내 종료를 보장하지 않는다. 제어 API 장애나 감독 스레드 오류는 MediaMTX 프로세스 종료로 처리한다. Docker 컨테이너 전체를 재시작하면 기존 연결은 종료되고 사용자는 다시 보기를 누른다.
 
+웹 로그인은 최초 로그인 시점부터 최대 7일간 유지된다. 브라우저는 HTTPS 전용 HttpOnly 쿠키로 게이트웨이의 로그인에 접근한다. 15분 Cognito access token은 화면 메모리에만 두고, 갱신 토큰은 라이브 상태 디렉터리에 암호화해 보관한다. 로그인 갱신과 브라우저 재실행은 7일 기한을 연장하지 않는다. 로그아웃하면 게이트웨이 로그인과 쿠키가 폐기된다. 기존 시청 연결이 5분에 이르면 실시간 보기를 다시 누른다.
+
+### 화질과 프레임 선택
+
+기본 영상 경로는 프레임 우선에 사용한다. 화질 우선을 제공하려면 같은 Hikvision 카메라의 보조 채널 `102`와 메인 채널 `101`을 설치 매니페스트에 각각 등록한다. 두 경로는 같은 RTSP 주소와 자격 증명을 사용하며 카메라의 영상 채널 번호를 공유해야 한다. `live.env`의 `DSC_LIVE_CAMERA_MODES`에 기존 카메라 자산 ID와 경로 쌍을 지정한다. `default_path`에는 AWS에 등록된 경로를 넣는다.
+
+```dotenv
+DSC_LIVE_CAMERA_MODES='{"camera-asset-1":{"default_path":"camera-1","quality_path":"camera-1-quality"}}'
+```
+
+옵션은 시청 권한이 있는 해당 자산의 목록에 표시된다. 재생 중 바꾸면 연결을 종료하고 선택한 경로로 새 시청 세션을 시작한다. 두 경로에 같은 카메라 권한, 만료 검사와 합산 동시 시청 상한을 적용한다. 두 RTSP 인코딩 설정은 카메라에서 조정하며 게이트웨이는 원본 스트림을 전달한다. 메인 스트림을 쓰는 별도 녹화 시스템에도 카메라의 메인 스트림 설정이 적용된다.
+
 ## 설치 파일과 네트워크
 
 | 항목 | 설정 또는 위치 |
@@ -66,8 +78,8 @@ docker compose --env-file /etc/dsc-live/compose.env \
   -f deploy/streaming/compose.yaml up -d
 ```
 
-8. 호스트 Nginx에 예제를 설치한다. server_name·VPN listen 주소·인증서·CSP의 API·Cognito·게이트웨이 원점을 실제 값으로 바꾼다. WHEP 경로만 MediaMTX로 전달하고 internal·publish·일반 미디어 페이지는 차단한다. `nginx -t` 후 reload한다. 카메라가 여러 현장에 있으면 각 게이트웨이의 webrtcAllowOrigins와 중앙 웹 화면의 gatewayOrigins·CSP에 승인한 원점을 맞춘다.
-9. AWS LiveEnabled=true로 활성화한다. 사무실 브라우저에서 회사 계정 로그인 → 카메라 선택 → 실시간 보기 → 시청 종료를 확인한다. 로그인 access token은 메모리에만 두며 새로고침 시 다시 로그인한다. PKCE verifier와 state만 로그인 왕복 동안 sessionStorage에 보관한다.
+8. 호스트 Nginx에 예제를 설치한다. server_name·VPN listen 주소·인증서·CSP의 API·Cognito·게이트웨이 원점을 실제 값으로 바꾼다. WHEP 경로는 MediaMTX로 전달하고 웹 로그인용 `/auth` POST 세 경로는 게이트웨이로 전달한다. internal·publish·일반 미디어 페이지는 차단한다. `nginx -t` 후 reload한다. 카메라가 여러 현장에 있으면 각 게이트웨이의 webrtcAllowOrigins와 중앙 웹 화면의 gatewayOrigins·CSP에 승인한 원점을 맞춘다.
+9. AWS LiveEnabled=true로 활성화한다. 사무실 브라우저에서 회사 계정 로그인 → 카메라 선택 → 실시간 보기 → 시청 종료를 확인한다. 화면을 새로고침해 로그인 복원도 확인한다. PKCE verifier와 state는 로그인 왕복 동안 sessionStorage에 보관한다.
 
 ## 장애 처리와 부하
 
