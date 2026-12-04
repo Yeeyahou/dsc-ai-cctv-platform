@@ -616,8 +616,10 @@ Resources:
         - Ref: AWS::NoValue
       EnableTokenRevocation: true
       AccessTokenValidity: 15
+      RefreshTokenValidity: 7
       TokenValidityUnits:
         AccessToken: minutes
+        RefreshToken: days
       RefreshTokenRotation:
         Feature: ENABLED
         RetryGracePeriodSeconds: 10

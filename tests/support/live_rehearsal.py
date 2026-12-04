@@ -146,7 +146,7 @@ async def token(request: Request):
         ):
             return JSONResponse({}, status_code=401)
         who = "field"
-    else:
+    elif fields.get("grant_type") == ["authorization_code"]:
         verifier = fields.get("code_verifier", [""])[0]
         challenge = (
             base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest())
@@ -155,7 +155,18 @@ async def token(request: Request):
         )
         if codes.pop(fields.get("code", [""])[0], None) != challenge:
             return JSONResponse({}, status_code=401)
+        return {
+            "access_token": "staff",
+            "refresh_token": "synthetic-refresh",
+            "token_type": "Bearer",
+            "expires_in": 900,
+        }
+    elif fields.get("grant_type") == ["refresh_token"] and fields.get("refresh_token") == [
+        "synthetic-refresh"
+    ]:
         who = "staff"
+    else:
+        return JSONResponse({}, status_code=401)
     return {"access_token": who, "token_type": "Bearer", "expires_in": 900}
 
 
